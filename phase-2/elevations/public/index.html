@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <script>
+    // preferCanvas speeds up redraw of drawn shapes during zoom/pan
+    const map = L.map('map', { preferCanvas: true }).setView([35.7, 51.4], 12);
+
+    // CARTO basemap tiles — generally faster than raw OSM tile servers
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '© OpenStreetMap contributors © CARTO',
+      subdomains: 'abcd',
+      maxZoom: 18,
+      minZoom: 3
+    }).addTo(map);
+
+    const drawnItems = new L.FeatureGroup();
+    map.addLayer(drawnItems);
+
+    const drawControl = new L.Control.Draw({
+      draw: {
+        polygon: true,
+        marker: true,
+        polyline: false,
+        rectangle: false,
+        circle: false,
+        circlemarker: false
+      },
+      edit: { featureGroup: drawnItems }
+    });
+    map.addControl(drawControl);
+
+    function sendPoint(lat, lng, index) {
+      fetch("/point", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lat, lng, index })
+      });
+    }
+
+    function logAllPoints(layer) {
+      const latlngs = layer.getLatLngs()[0]; // polygon vertices
+      latlngs.forEach((p, i) => sendPoint(p.lat, p.lng, i));
+    }
+
+    map.on(L.Draw.Event.CREATED, (e) => {
+      drawnItems.addLayer(e.layer);
+      if (e.layerType === 'polygon') logAllPoints(e.layer);
+      if (e.layerType === 'marker') {
+        sendPoint(e.layer.getLatLng().lat, e.layer.getLatLng().lng, 0);
+      }
+    });
+
+    map.on(L.Draw.Event.EDITED, (e) => {
+      e.layers.eachLayer((layer) => logAllPoints(layer));
+    });
+  </script>
+</body>
+</html>
